@@ -4,6 +4,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Legend,
   ResponsiveContainer,
   Tooltip,
@@ -12,6 +13,7 @@ import {
 } from "recharts";
 import { getJson } from "../api";
 import { niceAxis } from "../utils/niceAxis";
+import { shortLabel, wrapAxisLabel } from "../utils/shortLabel";
 
 type PeriodMetric = {
   avg_net_pct: number;
@@ -47,12 +49,102 @@ type PatternRow = { key: string; version: number; name: string };
 const COLOR = {
   tuning: "#c4a35a",
   held_out: "#3d8f6e",
-  baseline: "#5a6b60",
-  thin: "#4a554e",
+  baselineStroke: "#b8c4bc",
+  baselineFill: "rgba(184, 196, 188, 0.14)",
 };
 
-function fillFor(series: "tuning" | "held_out" | "baseline", thin: boolean) {
-  return thin ? COLOR.thin : COLOR[series];
+function solidOrHatch(
+  series: "tuning" | "held_out",
+  thin: boolean
+): string {
+  return thin ? `url(#hatch-${series})` : COLOR[series];
+}
+
+function AxisTick(props: {
+  x?: number;
+  y?: number;
+  payload?: { value: string };
+}) {
+  const { x = 0, y = 0, payload } = props;
+  const lines = wrapAxisLabel(payload?.value ?? "", 11);
+  return (
+    <g transform={`translate(${x},${y})`}>
+      {lines.map((line, i) => (
+        <text
+          key={i}
+          x={0}
+          y={0}
+          dy={14 + i * 13}
+          textAnchor="middle"
+          fill="#8fa396"
+          fontSize={11}
+        >
+          {line}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+function NLabel(props: {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  value?: number;
+}) {
+  const { x = 0, y = 0, width = 0, height = 0, value } = props;
+  if (value == null) return null;
+  // Sit just past the bar tip so n stays readable for + and − bars
+  const tip = height >= 0 ? y - 3 : y + height - 3;
+  return (
+    <text
+      x={x + width / 2}
+      y={tip}
+      textAnchor="middle"
+      fill="#c5d0c8"
+      fontSize={9}
+      fontFamily="var(--mono, ui-monospace, monospace)"
+    >
+      {`n=${value}`}
+    </text>
+  );
+}
+
+type LegendPayload = { value?: string; color?: string; dataKey?: string | number };
+
+function CompareLegend(props: {
+  payload?: LegendPayload[];
+  minN: number;
+}) {
+  const { payload = [], minN } = props;
+  return (
+    <ul className="compare-legend">
+      {payload.map((entry) => {
+        const key = String(entry.dataKey ?? entry.value);
+        const isBaseline = key === "baseline";
+        return (
+          <li key={key} className="compare-legend-item">
+            <span
+              className={
+                isBaseline ? "compare-legend-swatch outline" : "compare-legend-swatch"
+              }
+              style={
+                isBaseline
+                  ? { borderColor: COLOR.baselineStroke }
+                  : { background: entry.color }
+              }
+            />
+            <span>{entry.value}</span>
+          </li>
+        );
+      })}
+      <li className="compare-legend-item">
+        <span className="compare-legend-swatch hatch" />
+        <span>{`Striped = fewer than ${minN} trades (unreliable)`}</span>
+      </li>
+    </ul>
+  );
 }
 
 export function CompareView() {
@@ -96,7 +188,8 @@ export function CompareView() {
           const m = item.metrics!;
           return {
             pattern: item.pattern,
-            label: names[item.pattern] || item.pattern,
+            label: shortLabel(item.pattern, names[item.pattern]),
+            fullName: names[item.pattern] || item.pattern,
             tuning: m.tuning.avg_net_pct,
             held_out: m.held_out.avg_net_pct,
             baseline: m.baseline.avg_net_pct,
@@ -139,8 +232,9 @@ export function CompareView() {
     <section className="panel">
       <h2>Compare</h2>
       <p className="note">
-        Side-by-side patterns with sample counts and baselines. Bars with n &lt; {minN} are greyed
-        (thin). Each period is judged on its own n. Prefer the vs-baseline delta in a down market.
+        Side-by-side patterns with sample counts and baselines. Striped bars mean n &lt; {minN}{" "}
+        (unreliable). Random baseline is the outlined series. Prefer the vs-baseline delta in a
+        down market.
       </p>
       {error && <p className="note">{error}</p>}
 
@@ -161,28 +255,68 @@ export function CompareView() {
                 checked={selected.includes(key)}
                 onChange={() => toggle(key)}
               />
-              <span>{names[key] || key}</span>
+              <span>{shortLabel(key, names[key])}</span>
             </label>
           ))}
         </div>
       </div>
 
-      <div style={{ width: "100%", height: 400 }}>
+      <div style={{ width: "100%", height: 460 }}>
         <ResponsiveContainer>
           <BarChart
             data={chartData}
-            margin={{ top: 8, right: 20, left: 36, bottom: 100 }}
+            margin={{ top: 12, right: 16, left: 52, bottom: 56 }}
+            barCategoryGap="18%"
           >
+            <defs>
+              {(["tuning", "held_out"] as const).map((series) => (
+                <pattern
+                  key={series}
+                  id={`hatch-${series}`}
+                  patternUnits="userSpaceOnUse"
+                  width={7}
+                  height={7}
+                  patternTransform="rotate(35)"
+                >
+                  <rect width={7} height={7} fill={COLOR[series]} fillOpacity={0.28} />
+                  <line
+                    x1={0}
+                    y1={0}
+                    x2={0}
+                    y2={7}
+                    stroke={COLOR[series]}
+                    strokeWidth={2.2}
+                    strokeOpacity={0.9}
+                  />
+                </pattern>
+              ))}
+              <pattern
+                id="hatch-baseline"
+                patternUnits="userSpaceOnUse"
+                width={7}
+                height={7}
+                patternTransform="rotate(35)"
+              >
+                <rect width={7} height={7} fill={COLOR.baselineFill} />
+                <line
+                  x1={0}
+                  y1={0}
+                  x2={0}
+                  y2={7}
+                  stroke={COLOR.baselineStroke}
+                  strokeWidth={2}
+                  strokeOpacity={0.85}
+                />
+              </pattern>
+            </defs>
             <CartesianGrid stroke="rgba(231,239,232,0.12)" />
             <XAxis
-              dataKey="pattern"
+              dataKey="label"
               stroke="#8fa396"
               interval={0}
-              angle={-28}
-              textAnchor="end"
-              height={90}
-              dy={10}
-              tickMargin={8}
+              height={52}
+              tick={<AxisTick />}
+              tickMargin={4}
             />
             <YAxis
               stroke="#8fa396"
@@ -192,30 +326,30 @@ export function CompareView() {
               width={48}
             />
             <Tooltip
-              content={({ active, payload, label }) => {
+              content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
-                const row = chartData.find((d) => d.pattern === label);
+                const row = payload[0]?.payload as (typeof chartData)[number] | undefined;
                 if (!row) return null;
                 return (
                   <div className="compare-tooltip">
                     <div>
-                      <strong>{row.label}</strong>
+                      <strong>{row.fullName}</strong>
                     </div>
                     <div>
-                      Tuning {row.tuning.toFixed(2)}% (n={row.tuning_n}
-                      {row.tuning_thin ? ", thin" : ""}) · vs baseline{" "}
+                      Tuning {row.tuning.toFixed(2)}% · n={row.tuning_n}
+                      {row.tuning_thin ? " (thin)" : ""} · vs baseline{" "}
                       {row.tuning_vs_baseline >= 0 ? "+" : ""}
                       {row.tuning_vs_baseline.toFixed(2)}%
                     </div>
                     <div>
-                      Held-out {row.held_out.toFixed(2)}% (n={row.held_out_n}
-                      {row.held_out_thin ? ", thin" : ""}) · vs baseline{" "}
+                      Held-out {row.held_out.toFixed(2)}% · n={row.held_out_n}
+                      {row.held_out_thin ? " (thin)" : ""} · vs baseline{" "}
                       {row.held_out_vs_baseline >= 0 ? "+" : ""}
                       {row.held_out_vs_baseline.toFixed(2)}%
                     </div>
                     <div>
-                      Random baseline {row.baseline.toFixed(2)}% (n={row.baseline_n}
-                      {row.baseline_thin ? ", thin" : ""})
+                      Random baseline {row.baseline.toFixed(2)}% · n={row.baseline_n}
+                      {row.baseline_thin ? " (thin)" : ""}
                     </div>
                   </div>
                 );
@@ -224,25 +358,40 @@ export function CompareView() {
             <Legend
               verticalAlign="top"
               align="left"
-              height={40}
-              wrapperStyle={{ paddingBottom: 8, color: "#e7efe8" }}
-              iconType="square"
+              height={48}
+              content={<CompareLegend minN={minN} />}
             />
-            {/* fill on Bar drives legend color; Cell overrides per-bar thin greying */}
-            <Bar dataKey="tuning" name="Tuning avg %" fill={COLOR.tuning}>
+            <Bar dataKey="tuning" name="Tuning avg %" fill={COLOR.tuning} maxBarSize={36}>
               {chartData.map((d) => (
-                <Cell key={`t-${d.pattern}`} fill={fillFor("tuning", d.tuning_thin)} />
+                <Cell key={`t-${d.pattern}`} fill={solidOrHatch("tuning", d.tuning_thin)} />
               ))}
+              <LabelList dataKey="tuning_n" content={<NLabel />} />
             </Bar>
-            <Bar dataKey="held_out" name="Held-out avg %" fill={COLOR.held_out}>
+            <Bar dataKey="held_out" name="Held-out avg %" fill={COLOR.held_out} maxBarSize={36}>
               {chartData.map((d) => (
-                <Cell key={`h-${d.pattern}`} fill={fillFor("held_out", d.held_out_thin)} />
+                <Cell key={`h-${d.pattern}`} fill={solidOrHatch("held_out", d.held_out_thin)} />
               ))}
+              <LabelList dataKey="held_out_n" content={<NLabel />} />
             </Bar>
-            <Bar dataKey="baseline" name="Random baseline %" fill={COLOR.baseline}>
+            <Bar
+              dataKey="baseline"
+              name="Random baseline %"
+              fill={COLOR.baselineFill}
+              stroke={COLOR.baselineStroke}
+              strokeWidth={1.5}
+              strokeDasharray="4 3"
+              maxBarSize={36}
+            >
               {chartData.map((d) => (
-                <Cell key={`b-${d.pattern}`} fill={fillFor("baseline", d.baseline_thin)} />
+                <Cell
+                  key={`b-${d.pattern}`}
+                  fill={d.baseline_thin ? "url(#hatch-baseline)" : COLOR.baselineFill}
+                  stroke={COLOR.baselineStroke}
+                  strokeWidth={1.5}
+                  strokeDasharray="4 3"
+                />
               ))}
+              <LabelList dataKey="baseline_n" content={<NLabel />} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>

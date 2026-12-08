@@ -188,6 +188,47 @@ nav.tabs button.active {
   line-height: 1.35;
 }
 
+.compare-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.1rem;
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
+.compare-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.compare-legend-swatch {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  background: var(--accent);
+}
+
+.compare-legend-swatch.outline {
+  background: rgba(184, 196, 188, 0.14);
+  border: 1.5px dashed #b8c4bc;
+  box-sizing: border-box;
+}
+
+.compare-legend-swatch.hatch {
+  background:
+    repeating-linear-gradient(
+      -55deg,
+      rgba(196, 163, 90, 0.3),
+      rgba(196, 163, 90, 0.3) 2px,
+      rgba(196, 163, 90, 0.85) 2px,
+      rgba(196, 163, 90, 0.85) 4px
+    );
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
