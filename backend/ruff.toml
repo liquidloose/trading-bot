@@ -1,0 +1,11 @@
+line-length = 100
+target-version = "py312"
+exclude = ["migrations"]
+
+[lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+"config/asgi.py" = ["E402"]
+"config/settings_test.py" = ["F405", "E402"]

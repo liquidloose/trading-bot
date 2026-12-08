@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="BTC Pattern Study">
+  <rect width="32" height="32" rx="6" fill="#17201b"/>
+  <path d="M6 22 L12 10 L18 16 L26 8" fill="none" stroke="#c4a35a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="26" cy="8" r="2.2" fill="#3d8f6e"/>
+</svg>

@@ -1,0 +1,56 @@
+# Home-server stack: Tailscale sidecar, no published ports.
+# For local laptop/CI without Tailscale, use:
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    hostname: trading-bot
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      TS_EXTRA_ARGS: --accept-routes
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    restart: unless-stopped
+
+  db:
+    image: pgvector/pgvector:pg16
+    network_mode: service:tailscale
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-trading}
+      POSTGRES_USER: ${POSTGRES_USER:-trading}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    restart: unless-stopped
+    depends_on:
+      - tailscale
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: service:tailscale
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      DJANGO_SETTINGS_MODULE: config.settings
+    volumes:
+      - app-data:/app/data
+    depends_on:
+      - db
+      - tailscale
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  app-data:
+  tailscale-state:
