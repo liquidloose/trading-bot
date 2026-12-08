@@ -188,6 +188,16 @@ nav.tabs button.active {
   line-height: 1.35;
 }
 
+.compare-tooltip-help {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.compare-help {
+  font-size: 0.85rem !important;
+}
+
 .compare-legend {
   list-style: none;
   margin: 0;

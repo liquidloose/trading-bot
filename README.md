@@ -170,10 +170,10 @@ Pennants are the starting point, not the only candidate. These all plug into the
 - **Back end:** Django + Django Ninja. Django admin is the back office for browsing and fixing data.
 - **Views:**
   - **Detections:** each pattern found, drawn on the price chart with its pole, trendlines and breakout.
-  - **Results:** average move, win rate after fees, and sample count per slice, next to the random baseline.
+  - **Results:** average move, win rate after fees, and sample count per slice, next to Random (per period).
   - **Compare:** 2–3 filters or patterns side by side.
   - **Shape heatmap:** e.g. pole steepness vs pennant length.
-- **Every view shows:** the sample count, the random baseline for the same period, and a label saying whether the result is from the **tuning** period or the **held-out** period. Thin slices are greyed out.
+- **Every view shows:** the sample count, **Random** for the same period (random buys; vs Random delta), and a label saying whether the result is from the **tuning** period or the **held-out** period. Thin slices are greyed out.
 - Reachable only over the tailnet (or localhost with the local compose override).
 
 ## 6. Similarity search ("find past moments like now")

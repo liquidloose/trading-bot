@@ -60,6 +60,38 @@ def _held_out_split(bars: Sequence[dict]) -> tuple[list[dict], list[dict], datet
     return list(bars[:cut]), list(bars[cut:]), boundary
 
 
+def _random_report_fields(
+    tuning: Sequence[dict],
+    held: Sequence[dict],
+    *,
+    forward_bars: int,
+    take_profit_pct: float | None = None,
+    stop_loss_pct: float | None = None,
+) -> dict:
+    """Per-period Random (random buys) stats. Writes new + legacy keys."""
+    tuning_random = random_baseline(
+        tuning,
+        forward_bars=forward_bars,
+        take_profit_pct=take_profit_pct,
+        stop_loss_pct=stop_loss_pct,
+        seed=42,
+    )
+    held_random = random_baseline(
+        held,
+        forward_bars=forward_bars,
+        take_profit_pct=take_profit_pct,
+        stop_loss_pct=stop_loss_pct,
+        seed=43,
+    )
+    return {
+        "random_tuning": tuning_random,
+        "random_held_out": held_random,
+        # Legacy aliases for older report readers
+        "random_baseline_tuning": tuning_random,
+        "random_baseline_held_out": held_random,
+    }
+
+
 @transaction.atomic
 def run_pennant_study(
     *,
@@ -157,8 +189,12 @@ def run_pennant_study(
         "tuning": _period_stats(tuning_rows),
         "held_out": _period_stats(held_rows),
         "slices": summarize_slices(tuning_rows),
-        "random_baseline_tuning": random_baseline(
-            tuning, forward_bars=forward_bars, take_profit_pct=take_profit_pct, stop_loss_pct=stop_loss_pct
+        **_random_report_fields(
+            tuning,
+            held,
+            forward_bars=forward_bars,
+            take_profit_pct=take_profit_pct,
+            stop_loss_pct=stop_loss_pct,
         ),
         "buy_and_hold_full": buy_and_hold(bars),
         "fomc_cpi_policies": _policy_stats(definition),
@@ -286,7 +322,7 @@ def run_indicator_studies(
             "tuning": _period_stats([r for r in slice_rows if r["period"] == "tuning"]),
             "held_out": _period_stats([r for r in slice_rows if r["period"] == "held_out"]),
             "slices": summarize_slices([r for r in slice_rows if r["period"] == "tuning"]),
-            "random_baseline_tuning": random_baseline(tuning, forward_bars=forward_bars),
+            **_random_report_fields(tuning, held, forward_bars=forward_bars),
             "buy_and_hold_full": buy_and_hold(bars),
             "fomc_cpi_policies": _policy_stats(definition),
             "held_out_boundary": boundary.isoformat(),
@@ -297,7 +333,7 @@ def run_indicator_studies(
             ),
             "exit_note": (
                 "Detzel rule: exit when close crosses back below SMA(N) within the forward window; "
-                "otherwise hold to forward_bars. Random baseline still uses the full forward hold."
+                "otherwise hold to forward_bars. Random still uses the full forward hold."
                 if definition.params.get("family") == "price_above_ma"
                 else None
             ),

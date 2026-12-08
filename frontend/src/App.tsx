@@ -30,7 +30,7 @@ export default function App() {
       <p className="tagline">
         Phase 1A research dashboard — pennants and five indicator families (including
         Detzel-style price-above-MA lengths as separate tests) measured against a random
-        baseline, with held-out confirmation. No live orders yet.
+        Random, with held-out confirmation. No live orders yet.
       </p>
       <nav className="tabs" aria-label="Views">
         {tabs.map(([id, label]) => (

@@ -153,18 +153,56 @@ def get_results(request, pattern: str | None = None):
     }
 
 
-def _period_metric(period: dict | None, baseline_avg: float | None, min_n: int) -> dict:
+def _report_random(report: dict, period: str) -> dict | None:
+    """Resolve Random stats for a period.
+
+    Prefers ``random_{period}``; falls back to legacy ``random_baseline_{period}``.
+    """
+    for key in (f"random_{period}", f"random_baseline_{period}"):
+        value = report.get(key)
+        if value is not None:
+            return value
+    return None
+
+
+def _period_metric(period: dict | None, random_avg: float | None, min_n: int) -> dict:
     period = period or {}
     n = int(period.get("n") or 0)
     avg = float(period.get("avg_net_pct") or 0.0)
     thin = n < min_n
-    vs_baseline = None if baseline_avg is None else avg - float(baseline_avg)
+    vs_random = None if random_avg is None else avg - float(random_avg)
     return {
         "avg_net_pct": avg,
         "n": n,
         "win_rate": float(period.get("win_rate") or 0.0),
         "thin": thin,
-        "vs_baseline": vs_baseline,
+        "vs_random": vs_random,
+        # Legacy alias
+        "vs_baseline": vs_random,
+    }
+
+
+def _random_metric(random_stats: dict | None, min_n: int) -> dict:
+    if not random_stats:
+        return {
+            "available": False,
+            "avg_net_pct": None,
+            "n": None,
+            "win_rate": None,
+            "thin": True,
+            "vs_random": None,
+            "vs_baseline": None,
+        }
+    n = int(random_stats.get("n") or 0)
+    avg = float(random_stats.get("avg_net_pct") or 0.0)
+    return {
+        "available": True,
+        "avg_net_pct": avg,
+        "n": n,
+        "win_rate": float(random_stats.get("win_rate") or 0.0),
+        "thin": n < min_n,
+        "vs_random": 0.0,
+        "vs_baseline": 0.0,
     }
 
 
@@ -174,7 +212,8 @@ def compare(request, patterns: str | None = Query(None)):
 
     ``patterns`` is a comma-separated list of keys. Omit or pass ``all`` to include
     every active pattern definition (pennant + indicators + each MA length).
-    Thin flags are per period (tuning / held-out / baseline) using MIN_SLICE_SAMPLES.
+    Thin flags are per period (tuning / held-out / Random) using MIN_SLICE_SAMPLES.
+    Each period's vs-Random delta uses that period's own Random buys series.
     """
     min_n = settings.MIN_SLICE_SAMPLES
     available = sorted(
@@ -197,29 +236,34 @@ def compare(request, patterns: str | None = Query(None)):
         if not run:
             items.append({"pattern": key, "version": None, "report": None, "metrics": None})
             continue
-        baseline = run.report.get("random_baseline_tuning") or {}
-        baseline_avg = baseline.get("avg_net_pct")
-        baseline_metric = {
-            "avg_net_pct": float(baseline_avg or 0.0),
-            "n": int(baseline.get("n") or 0),
-            "win_rate": float(baseline.get("win_rate") or 0.0),
-            "thin": int(baseline.get("n") or 0) < min_n,
-            "vs_baseline": 0.0,
-        }
+        report = run.report or {}
+        random_tuning = _report_random(report, "tuning")
+        random_held_out = _report_random(report, "held_out")
+        tuning_avg = None if not random_tuning else random_tuning.get("avg_net_pct")
+        held_avg = None if not random_held_out else random_held_out.get("avg_net_pct")
+        random_tuning_metric = _random_metric(random_tuning, min_n)
+        random_held_out_metric = _random_metric(random_held_out, min_n)
         items.append(
             {
                 "pattern": key,
                 "version": run.definition.version,
                 "report": {
-                    "tuning": run.report.get("tuning"),
-                    "held_out": run.report.get("held_out"),
-                    "random_baseline_tuning": baseline,
-                    "n_detections": run.report.get("n_detections"),
+                    "tuning": report.get("tuning"),
+                    "held_out": report.get("held_out"),
+                    "random_tuning": random_tuning,
+                    "random_held_out": random_held_out,
+                    # Legacy aliases
+                    "random_baseline_tuning": random_tuning,
+                    "random_baseline_held_out": random_held_out,
+                    "n_detections": report.get("n_detections"),
                 },
                 "metrics": {
-                    "tuning": _period_metric(run.report.get("tuning"), baseline_avg, min_n),
-                    "held_out": _period_metric(run.report.get("held_out"), baseline_avg, min_n),
-                    "baseline": baseline_metric,
+                    "tuning": _period_metric(report.get("tuning"), tuning_avg, min_n),
+                    "held_out": _period_metric(report.get("held_out"), held_avg, min_n),
+                    "random_tuning": random_tuning_metric,
+                    "random_held_out": random_held_out_metric,
+                    # Legacy single-baseline alias → tuning Random
+                    "baseline": random_tuning_metric,
                 },
             }
         )
