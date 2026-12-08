@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { getJson } from "../api";
+import { niceAxis } from "../utils/niceAxis";
 
 type PeriodMetric = {
   avg_net_pct: number;
@@ -112,14 +113,10 @@ export function CompareView() {
     [data, names]
   );
 
-  const yDomain = useMemo(() => {
+  const yAxis = useMemo(() => {
     const vals = chartData.flatMap((d) => [d.tuning, d.held_out, d.baseline]);
-    if (!vals.length) return [-1, 1] as [number, number];
-    const min = Math.min(...vals, 0);
-    const max = Math.max(...vals, 0);
-    const span = Math.max(max - min, 1);
-    const pad = Math.max(0.75, span * 0.18);
-    return [min - pad, max + pad] as [number, number];
+    if (!vals.length) return niceAxis(-1, 1);
+    return niceAxis(Math.min(...vals), Math.max(...vals));
   }, [chartData]);
 
   const minN = data?.min_slice_samples ?? 20;
@@ -170,12 +167,30 @@ export function CompareView() {
         </div>
       </div>
 
-      <div style={{ width: "100%", height: 360 }}>
+      <div style={{ width: "100%", height: 400 }}>
         <ResponsiveContainer>
-          <BarChart data={chartData} margin={{ top: 16, right: 12, left: 8, bottom: 8 }}>
+          <BarChart
+            data={chartData}
+            margin={{ top: 8, right: 20, left: 36, bottom: 100 }}
+          >
             <CartesianGrid stroke="rgba(231,239,232,0.12)" />
-            <XAxis dataKey="pattern" stroke="#8fa396" interval={0} angle={-20} textAnchor="end" height={70} />
-            <YAxis stroke="#8fa396" domain={yDomain} tickFormatter={(v) => `${Number(v).toFixed(1)}`} />
+            <XAxis
+              dataKey="pattern"
+              stroke="#8fa396"
+              interval={0}
+              angle={-28}
+              textAnchor="end"
+              height={90}
+              dy={10}
+              tickMargin={8}
+            />
+            <YAxis
+              stroke="#8fa396"
+              domain={yAxis.domain}
+              ticks={yAxis.ticks}
+              tickFormatter={(v) => `${Number(v)}`}
+              width={48}
+            />
             <Tooltip
               content={({ active, payload, label }) => {
                 if (!active || !payload?.length) return null;
@@ -206,18 +221,25 @@ export function CompareView() {
                 );
               }}
             />
-            <Legend />
-            <Bar dataKey="tuning" name="Tuning avg %">
+            <Legend
+              verticalAlign="top"
+              align="left"
+              height={40}
+              wrapperStyle={{ paddingBottom: 8, color: "#e7efe8" }}
+              iconType="square"
+            />
+            {/* fill on Bar drives legend color; Cell overrides per-bar thin greying */}
+            <Bar dataKey="tuning" name="Tuning avg %" fill={COLOR.tuning}>
               {chartData.map((d) => (
                 <Cell key={`t-${d.pattern}`} fill={fillFor("tuning", d.tuning_thin)} />
               ))}
             </Bar>
-            <Bar dataKey="held_out" name="Held-out avg %">
+            <Bar dataKey="held_out" name="Held-out avg %" fill={COLOR.held_out}>
               {chartData.map((d) => (
                 <Cell key={`h-${d.pattern}`} fill={fillFor("held_out", d.held_out_thin)} />
               ))}
             </Bar>
-            <Bar dataKey="baseline" name="Random baseline %">
+            <Bar dataKey="baseline" name="Random baseline %" fill={COLOR.baseline}>
               {chartData.map((d) => (
                 <Cell key={`b-${d.pattern}`} fill={fillFor("baseline", d.baseline_thin)} />
               ))}
