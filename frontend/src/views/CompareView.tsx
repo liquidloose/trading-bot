@@ -104,15 +104,18 @@ function AxisTick(props: {
   );
 }
 
-function NLabel(props: {
+/** Only label striped (thin) bars — full n lives in the tooltip for every series. */
+function ThinOnlyNLabel(props: {
   x?: number;
   y?: number;
   width?: number;
   height?: number;
   value?: number | null;
+  payload?: Record<string, unknown>;
+  thinKey: string;
 }) {
-  const { x = 0, y = 0, width = 0, height = 0, value } = props;
-  if (value == null) return null;
+  const { x = 0, y = 0, width = 0, height = 0, value, payload, thinKey } = props;
+  if (!payload?.[thinKey] || value == null) return null;
   const tip = height >= 0 ? y - 3 : y + height - 3;
   return (
     <text
@@ -261,8 +264,8 @@ export function CompareView() {
       <h2>Compare</h2>
       <p className="note">
         Side-by-side patterns with sample counts and per-period Random. Striped bars mean n &lt;{" "}
-        {minN} (unreliable). Outlined bars are Random for that period. Prefer the vs Random delta
-        in a down market.
+        {minN} (unreliable) and show n= on the bar; hover any bar for full counts. Outlined bars
+        are Random for that period. Prefer the vs Random delta in a down market.
       </p>
       <p className="note compare-help" title={RANDOM_HELP}>
         {RANDOM_HELP}
@@ -403,7 +406,10 @@ export function CompareView() {
               {chartData.map((d) => (
                 <Cell key={`t-${d.pattern}`} fill={solidOrHatch("tuning", d.tuning_thin)} />
               ))}
-              <LabelList dataKey="tuning_n" content={<NLabel />} />
+              <LabelList
+                dataKey="tuning_n"
+                content={<ThinOnlyNLabel thinKey="tuning_thin" />}
+              />
             </Bar>
             <Bar
               dataKey="random_tuning"
@@ -429,13 +435,19 @@ export function CompareView() {
                   strokeDasharray="4 3"
                 />
               ))}
-              <LabelList dataKey="random_tuning_n" content={<NLabel />} />
+              <LabelList
+                dataKey="random_tuning_n"
+                content={<ThinOnlyNLabel thinKey="random_tuning_thin" />}
+              />
             </Bar>
             <Bar dataKey="held_out" name="Held-out avg %" fill={COLOR.held_out} maxBarSize={28}>
               {chartData.map((d) => (
                 <Cell key={`h-${d.pattern}`} fill={solidOrHatch("held_out", d.held_out_thin)} />
               ))}
-              <LabelList dataKey="held_out_n" content={<NLabel />} />
+              <LabelList
+                dataKey="held_out_n"
+                content={<ThinOnlyNLabel thinKey="held_out_thin" />}
+              />
             </Bar>
             <Bar
               dataKey="random_held_out"
@@ -461,7 +473,10 @@ export function CompareView() {
                   strokeDasharray="4 3"
                 />
               ))}
-              <LabelList dataKey="random_held_out_n" content={<NLabel />} />
+              <LabelList
+                dataKey="random_held_out_n"
+                content={<ThinOnlyNLabel thinKey="random_held_out_thin" />}
+              />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
