@@ -16,6 +16,7 @@ from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
 
 from trading.importers.base import BarImporter
 from trading.services.eras import era_for
+from trading.services.http_retry import call_with_retries
 
 TF_MAP = {
     "1m": TimeFrame(1, TimeFrameUnit.Minute),
@@ -56,7 +57,7 @@ class AlpacaImporter(BarImporter):
             end=end,
             limit=limit or 10000,
         )
-        bars = self.client.get_crypto_bars(req)
+        bars = call_with_retries(lambda: self.client.get_crypto_bars(req))
         out: list[dict] = []
         for bar in bars.get("BTC/USD", []):
             ts = bar.timestamp

@@ -35,6 +35,21 @@ type Detection = {
   pennant_length_bars?: number;
 };
 
+const BAR_SECONDS = 4 * 3600;
+
+function centerOnDetection(chart: IChartApi, detectedAt: string) {
+  const t = Math.floor(new Date(detectedAt).getTime() / 1000);
+  try {
+    chart.timeScale().setVisibleRange({
+      from: (t - 48 * BAR_SECONDS) as Time,
+      to: (t + 24 * BAR_SECONDS) as Time,
+    });
+  } catch {
+    // Range may fall outside loaded data; keep current view.
+    chart.timeScale().scrollToPosition(0, false);
+  }
+}
+
 export function DetectionsView() {
   const ref = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -82,10 +97,14 @@ export function DetectionsView() {
           close: b.close,
         }));
         series.setData(data);
-        chart.timeScale().fitContent();
         chartRef.current = chart;
         seriesRef.current = series;
-        if (dets[0]) setSelected(dets[0]);
+        if (dets[0]) {
+          setSelected(dets[0]);
+          centerOnDetection(chart, dets[0].detected_at);
+        } else {
+          chart.timeScale().fitContent();
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -98,7 +117,7 @@ export function DetectionsView() {
   }, []);
 
   useEffect(() => {
-    if (!selected || !seriesRef.current) return;
+    if (!selected || !seriesRef.current || !chartRef.current) return;
     const markers = [
       {
         time: Math.floor(new Date(selected.detected_at).getTime() / 1000) as Time,
@@ -109,13 +128,15 @@ export function DetectionsView() {
       },
     ];
     seriesRef.current.setMarkers(markers);
+    centerOnDetection(chartRef.current, selected.detected_at);
   }, [selected]);
 
   return (
     <section className="panel">
       <h2>Detections</h2>
       <p className="note">
-        Each bull pennant is drawn on 4h candles. Select a row to mark its breakout.
+        Each bull pennant is drawn on 4h candles. Select a row to mark its breakout and center the
+        chart.
       </p>
       {error && <p className="note">{error}</p>}
       <div id="chart" ref={ref} />
@@ -134,7 +155,10 @@ export function DetectionsView() {
             <tr
               key={d.id}
               onClick={() => setSelected(d)}
-              style={{ cursor: "pointer", background: selected?.id === d.id ? "rgba(196,163,90,0.12)" : undefined }}
+              style={{
+                cursor: "pointer",
+                background: selected?.id === d.id ? "rgba(196,163,90,0.12)" : undefined,
+              }}
             >
               <td>{new Date(d.detected_at).toISOString().slice(0, 16)}</td>
               <td>{d.pole_rise_pct?.toFixed(2) ?? "—"}</td>

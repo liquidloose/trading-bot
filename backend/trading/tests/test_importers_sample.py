@@ -56,14 +56,13 @@ def test_bitstamp_importer_parses_sample():
         with patch("trading.importers.bitstamp.httpx.Client") as client_cls:
             client = MagicMock()
             client_cls.return_value.__enter__.return_value = client
-            client.get.return_value.json.return_value = payload
-            client.get.return_value.raise_for_status = MagicMock()
-            # second call empty to stop
-            client.get.side_effect = [
-                MagicMock(json=MagicMock(return_value=payload), raise_for_status=MagicMock()),
+            # request_with_retries uses client.request
+            client.request.side_effect = [
+                MagicMock(json=MagicMock(return_value=payload), raise_for_status=MagicMock(), status_code=200),
                 MagicMock(
                     json=MagicMock(return_value={"data": {"ohlc": []}}),
                     raise_for_status=MagicMock(),
+                    status_code=200,
                 ),
             ]
             rows = importer.fetch(

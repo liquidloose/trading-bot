@@ -40,6 +40,11 @@ def get_bars(
     primary_only: bool = True,
     limit: int = 2000,
 ):
+    """Return bars ascending.
+
+    When ``start`` is omitted, returns the **latest** ``limit`` bars (not the oldest),
+    so the dashboard chart lines up with recent detections.
+    """
     qs = Bar.objects.filter(symbol="BTC/USD", timeframe=timeframe)
     if primary_only and source is None:
         qs = qs.filter(is_primary=True)
@@ -49,7 +54,14 @@ def get_bars(
         qs = qs.filter(ts__gte=start)
     if end:
         qs = qs.filter(ts__lte=end)
-    qs = qs.order_by("ts")[:limit]
+
+    if start is None:
+        # Latest first, then reverse to ascending for the chart/API contract
+        newest = list(qs.order_by("-ts")[:limit])
+        bars = list(reversed(newest))
+    else:
+        bars = list(qs.order_by("ts")[:limit])
+
     return [
         {
             "ts": b.ts,
@@ -61,7 +73,7 @@ def get_bars(
             "source": b.source,
             "era": b.era,
         }
-        for b in qs
+        for b in bars
     ]
 
 

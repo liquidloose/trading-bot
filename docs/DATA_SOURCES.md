@@ -20,3 +20,12 @@ Default primary source: **Bitstamp** (`PRIMARY_BAR_SOURCE=bitstamp`) after overl
 - Authenticated Alpaca history before 2021-01-01 (if any)
 - Live download of bitcoincharts Mt. Gox CSV (endpoint down during verification)
 - Funding-rate public history source (out of Phase 1A study scope)
+
+## Read-only DB role (native Postgres)
+
+`python manage.py ensure_db_roles` grants `SELECT` to `POSTGRES_READONLY_USER` and runs
+`ALTER DEFAULT PRIVILEGES FOR ROLE <app_user> …` so tables created later stay visible to MCP.
+
+If the app user is not a superuser (typical outside Docker), `CREATE ROLE` / `ALTER ROLE`
+may fail with “permission denied”. The command prints the manual SQL to run once as a
+superuser, then re-run `ensure_db_roles` for the grants.

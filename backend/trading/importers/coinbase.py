@@ -16,6 +16,7 @@ import httpx
 from trading.importers.base import BarImporter
 from trading.services.aggregate import aggregate_ohlcv
 from trading.services.eras import era_for
+from trading.services.http_retry import request_with_retries
 
 GRANULARITY = {"1m": 60, "1h": 3600, "1d": 86400}
 EARLIEST = datetime(2015, 7, 20, tzinfo=timezone.utc)
@@ -59,7 +60,7 @@ class CoinbaseImporter(BarImporter):
                     "start": cursor.isoformat().replace("+00:00", "Z"),
                     "end": chunk_end.isoformat().replace("+00:00", "Z"),
                 }
-                r = client.get(self.base_url, params=params)
+                r = request_with_retries(client, "GET", self.base_url, params=params)
                 r.raise_for_status()
                 raw = r.json()
                 if not raw:

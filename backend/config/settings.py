@@ -96,9 +96,10 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = []
-_dashboard = BASE_DIR / "static" / "dashboard"
-if _dashboard.exists():
-    STATICFILES_DIRS.append(("dashboard", _dashboard))
+_static = BASE_DIR / "static"
+if _static.exists():
+    # Includes favicon.svg and the Vite build at static/dashboard/
+    STATICFILES_DIRS.append(_static)
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

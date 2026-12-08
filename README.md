@@ -25,11 +25,16 @@ docker compose up --build
 **Import a small sample & run the study** (inside the app container or a local venv with Postgres):
 
 ```bash
+# --limit without --start loads the most recent bars (not 2011). Or pass --start/--end.
 python manage.py import_bars bitstamp --timeframe 4h --limit 500 --mark-primary
+# python manage.py import_bars bitstamp --timeframe 4h --start 2024-01-01 --end 2024-06-01 --mark-primary
 python manage.py import_fear_greed --limit 30
 python manage.py seed_events
+python manage.py ensure_db_roles   # safe if app user isn't a superuser; prints manual SQL if needed
 python manage.py run_study
 ```
+
+**Native Postgres note:** if `ensure_db_roles` cannot `CREATE`/`ALTER` the readonly role, run the printed SQL once as a superuser. Grants use `ALTER DEFAULT PRIVILEGES FOR ROLE <app_user>` so future tables stay readable by the MCP role.
 
 **Tests / lint (CI mirrors this):**
 

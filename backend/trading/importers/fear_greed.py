@@ -11,12 +11,13 @@ from datetime import date, datetime, timezone
 import httpx
 
 from trading.models import FearGreed
+from trading.services.http_retry import request_with_retries
 
 
 def import_fear_greed(*, limit: int = 0) -> int:
     url = f"https://api.alternative.me/fng/?limit={limit}"
     with httpx.Client(timeout=60.0, headers={"User-Agent": "trading-bot/1A"}) as client:
-        r = client.get(url)
+        r = request_with_retries(client, "GET", url)
         r.raise_for_status()
         payload = r.json().get("data", [])
 

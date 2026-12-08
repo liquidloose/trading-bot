@@ -14,6 +14,7 @@ import httpx
 
 from trading.importers.base import BarImporter
 from trading.services.eras import era_for
+from trading.services.http_retry import request_with_retries
 
 STEP = {"1m": 60, "1h": 3600, "4h": 14400, "1d": 86400}
 EARLIEST = {
@@ -55,7 +56,7 @@ class BitstampImporter(BarImporter):
                     "start": int(cursor.timestamp()),
                     "exclude_current_candle": "true",
                 }
-                r = client.get(self.base_url, params=params)
+                r = request_with_retries(client, "GET", self.base_url, params=params)
                 r.raise_for_status()
                 candles = r.json().get("data", {}).get("ohlc", [])
                 if not candles:
