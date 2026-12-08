@@ -118,6 +118,11 @@ MIN_SLICE_SAMPLES = int(os.environ.get("MIN_SLICE_SAMPLES", "20"))
 PRIMARY_BAR_SOURCE = os.environ.get("PRIMARY_BAR_SOURCE", "bitstamp")
 MCP_ACCESS_TOKEN = os.environ.get("MCP_ACCESS_TOKEN", "")
 MTGOX_TRADES_CSV = os.environ.get("MTGOX_TRADES_CSV", "")
+# Detzel-style price-above-MA: each length is a separate labeled test
+_price_above_ma = os.environ.get("PRICE_ABOVE_MA_LENGTHS", "20,50,100,200")
+PRICE_ABOVE_MA_LENGTHS = [
+    int(x.strip()) for x in _price_above_ma.split(",") if x.strip()
+]
 
 # Phase 1B seams — intentionally unused here
 TRADING_ENABLED = os.environ.get("TRADING_ENABLED", "false").lower() in {"1", "true", "yes"}

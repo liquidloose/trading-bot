@@ -28,7 +28,8 @@ export default function App() {
     <div className="app">
       <h1 className="brand">BTC Pattern Study</h1>
       <p className="tagline">
-        Phase 1A research dashboard — pennants and indicator signals measured against a random
+        Phase 1A research dashboard — pennants and five indicator families (including
+        Detzel-style price-above-MA lengths as separate tests) measured against a random
         baseline, with held-out confirmation. No live orders yet.
       </p>
       <nav className="tabs" aria-label="Views">

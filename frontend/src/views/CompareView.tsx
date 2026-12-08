@@ -28,7 +28,7 @@ export function CompareView() {
 
   useEffect(() => {
     getJson<CompareResponse>(
-      "/api/compare?patterns=bull_pennant,golden_cross,macd_bullish_cross"
+      "/api/compare?patterns=bull_pennant,golden_cross,price_above_ma_50"
     )
       .then(setData)
       .catch(console.error);

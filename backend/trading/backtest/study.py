@@ -19,7 +19,12 @@ from trading.backtest.outcomes import (
     summarize_slices,
 )
 from trading.models import BacktestRun, Bar, Detection, PatternDefinition
-from trading.patterns.indicators import DETECTORS, ensure_indicator_definitions
+from trading.patterns.indicators import (
+    DETECTORS,
+    _sma,
+    ensure_indicator_definitions,
+    refresh_detectors,
+)
 from trading.patterns.pennant import detect_bull_pennants, ensure_definition, hit_to_chart
 from trading.similarity.search import (
     build_windows,
@@ -177,6 +182,33 @@ def run_pennant_study(
     )
 
 
+def _future_for_signal(
+    bars: Sequence[dict],
+    closes: np.ndarray,
+    idx: int,
+    forward_bars: int,
+    definition: PatternDefinition,
+) -> tuple[list[dict], str | None]:
+    """Build the forward window; Detzel MA rules exit when close falls back below the SMA."""
+    end = idx + 1 + forward_bars
+    if end > len(bars):
+        return [], None
+    future = list(bars[idx + 1 : end])
+    if definition.params.get("family") != "price_above_ma":
+        return future, None
+    period = int(definition.params["period"])
+    ma = _sma(closes, period)
+    truncated: list[dict] = []
+    early = None
+    for j, bar in enumerate(future):
+        bi = idx + 1 + j
+        truncated.append(bar)
+        if not np.isnan(ma[bi]) and closes[bi] < ma[bi]:
+            early = "ma_cross_below"
+            break
+    return truncated, early
+
+
 def run_indicator_studies(
     *,
     forward_bars: int | None = None,
@@ -184,6 +216,7 @@ def run_indicator_studies(
     stop_loss_pct: float | None = None,
 ) -> list[BacktestRun]:
     forward_bars = forward_bars or settings.DEFAULT_FORWARD_BARS
+    refresh_detectors()
     ensure_indicator_definitions()
     bars = load_primary_bars("4h")
     tuning, held, boundary = _held_out_split(bars)
@@ -218,8 +251,11 @@ def run_indicator_studies(
                 rsi=ctx["rsi"],
                 ma_trend=ctx["ma_trend"],
             )
-            future = bars[idx + 1 : idx + 1 + forward_bars]
-            if len(future) < forward_bars:
+            future, early_exit = _future_for_signal(bars, closes, idx, forward_bars, definition)
+            if not future:
+                continue
+            # Require a full forward window available; early MA exits still need that runway known
+            if idx + 1 + forward_bars > len(bars):
                 continue
             result = measure_forward(
                 float(bars[idx]["close"]),
@@ -228,12 +264,19 @@ def run_indicator_studies(
                 stop_loss_pct=stop_loss_pct,
                 near_event=near,
             )
+            if early_exit and result.exit_reason == "time":
+                result.exit_reason = early_exit
             period = "held_out" if bars[idx]["ts"] >= boundary else "tuning"
             persist_outcome(
                 det,
                 result,
                 period_label=period,
-                extras={"forward_bars": forward_bars, **ctx},
+                extras={
+                    "forward_bars": forward_bars,
+                    "held_bars": len(future),
+                    "multiple_test_family": definition.params.get("family"),
+                    **ctx,
+                },
             )
             slice_rows.append({"net_return_pct": result.net_return_pct, **ctx, "period": period})
         report = {
@@ -247,13 +290,27 @@ def run_indicator_studies(
             "buy_and_hold_full": buy_and_hold(bars),
             "fomc_cpi_policies": _policy_stats(definition),
             "held_out_boundary": boundary.isoformat(),
+            "multiple_test_note": (
+                "Each price_above_ma_N length is a separate labeled test (multiple comparisons)."
+                if definition.params.get("family") == "price_above_ma"
+                else None
+            ),
+            "exit_note": (
+                "Detzel rule: exit when close crosses back below SMA(N) within the forward window; "
+                "otherwise hold to forward_bars. Random baseline still uses the full forward hold."
+                if definition.params.get("family") == "price_above_ma"
+                else None
+            ),
         }
         runs.append(
             BacktestRun.objects.create(
                 definition=definition,
                 start=bars[0]["ts"] if bars else boundary,
                 end=bars[-1]["ts"] if bars else boundary,
-                settings={"forward_bars": forward_bars},
+                settings={
+                    "forward_bars": forward_bars,
+                    "params": definition.params,
+                },
                 report=report,
                 label=f"{key} phase1a",
             )

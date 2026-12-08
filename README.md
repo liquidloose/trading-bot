@@ -1,6 +1,6 @@
 # BTC Pattern Study Trading Bot
 
-Phase **1A** research stack: load multi-source BTC history, detect a loose versioned bull pennant plus four indicator signals, measure forward outcomes (fees, baselines, context slices, FOMC/CPI policy comparison, look-alike filter), and explore results on a React dashboard and read-only MCP server. **No paper/live order placement in this phase** — seams are left for Phase 1B.
+Phase **1A** research stack: load multi-source BTC history, detect a loose versioned bull pennant plus five indicator families (Detzel-style price-above-MA lengths count as separate labeled tests), measure forward outcomes (fees, baselines, context slices, FOMC/CPI policy comparison, look-alike filter), and explore results on a React dashboard and read-only MCP server. **No paper/live order placement in this phase** — seams are left for Phase 1B.
 
 Repo: [github.com/liquidloose/trading-bot](https://github.com/liquidloose/trading-bot) (private).
 
@@ -85,7 +85,7 @@ Build a Python bot that studies chart patterns in Bitcoin history, measures what
 ### Approved defaults (Ronald)
 - Forward measurement window: **12 bars** (2 days on 4h) — also the default hold if neither exit is hit.
 - Paper position limit: **up to 3** simultaneous $100 positions.
-- Phase 1 indicator signals: **golden cross (50/200)**, **RSI bullish divergence**, **Bollinger squeeze breakout**, **MACD bullish cross**.
+- Phase 1 indicator signals: **golden cross (50/200)**, **RSI bullish divergence**, **Bollinger squeeze breakout**, **MACD bullish cross**, and **price above MA** (Detzel et al. 2021 — [SSRN 3115846](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=3115846)): long/in-market while close is above the N-period SMA; entry when price crosses back above it. MA length is configurable (`PRICE_ABOVE_MA_LENGTHS`, default 20/50/100/200); **each length is a separate labeled test** (multiple comparisons).
 - FOMC/CPI handling: **undecided**. The backtest compares **trade normally** vs **halt new buys on event days (keep exits)** vs **reduced size** side by side; the results decide. Do not pick one policy up front.
 
 ## 3. How the pattern study works
@@ -120,10 +120,10 @@ The same pattern-detector and exit rules then run live against new bars, with Al
 Pennants are the starting point, not the only candidate. These all plug into the same find / measure / slice framework, and each gets its **own random baseline and held-out pass**. The more patterns we test, the more will look good by luck, so nothing counts as working until it passes both.
 
 - **Chart patterns:** bull flag, ascending triangle, falling wedge, cup and handle, double bottom, inverse head and shoulders, and a breakout from a sideways range on high volume.
-- **Indicator signals** (pure math, easy to code exactly): Phase 1 includes **golden cross (50/200)**, **MACD bullish cross**, **RSI bullish divergence**, and **Bollinger squeeze breakout**. Reclaim of the 200-day average remains a later candidate.
+- **Indicator signals** (pure math, easy to code exactly): Phase 1 includes **golden cross (50/200)**, **MACD bullish cross**, **RSI bullish divergence**, **Bollinger squeeze breakout**, and **price above MA(N)** (Detzel et al. 2021). Default lengths 20, 50, 100, 200 on 4h bars — each length is its own pattern key (`price_above_ma_20`, …) so multiplicity is explicit.
 - **Candlestick signals** (one to three bars): bullish engulfing, hammer, morning star.
 
-**Phase 1** includes the pennant plus the four indicator signals above as something to compare it against. Other chart patterns follow one at a time in Phase 2.
+**Phase 1** includes the pennant plus the five indicator families above as something to compare it against. Other chart patterns follow one at a time in Phase 2.
 
 ## 4. Data and storage
 
@@ -230,12 +230,16 @@ These are hard limits in code. The pattern study cannot override them.
 ## 10. Phases
 - **Phase 1A (this PR): full history loaders + pennant/indicator study + dashboard + MCP.** No order placement.
 - **Phase 1B:** Run the bot on the Alpaca paper account, 24/7, with the risk limits, fee-adjusted journal, chat notifications, and look-alike check in record-only mode.
-- **Phase 2:** more patterns + look-alike check switched on (if it earned it).
+- **Phase 2:**
+  - More chart patterns one at a time + look-alike check switched on (if it earned it).
+  - **Year-by-year stability of the best pennant shape zone** (edge decay): does the sweet-spot from tuning keep working in later years, or does it fade?
+  - **Computer-discovered shapes:** cluster the pgvector fingerprints, then hold any discovered “shape that works” to the **strictest held-out check** (no peeking; multiplicity-aware).
+  - Funding rates as a possible context filter.
 - **Phase 3:** small live account, only with your explicit go.
 
 ## 11. Open questions — resolved / remaining
 1. Forward bars after each pennant (and default hold): **resolved — 12 bars.**
 2. Max simultaneous paper positions: **resolved — up to 3.**
 3. FOMC/CPI pause vs shrink: **resolved as “compare all three; results decide.”** Backtest reports trade-normally, halt-new-buys, and reduced-size side by side.
-4. Phase 1 indicator set: **resolved — golden cross, RSI bullish divergence, Bollinger squeeze breakout, MACD bullish cross.**
+4. Phase 1 indicator set: **resolved — golden cross, RSI bullish divergence, Bollinger squeeze breakout, MACD bullish cross, and price-above-MA (Detzel; multiple labeled lengths).**
 5. Remaining: default live order type for Phase 1B; exact live slippage vs model; funding-rate public source; Mt. Gox live CSV mirror when bitcoincharts is down.

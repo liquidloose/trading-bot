@@ -17,6 +17,8 @@ type Report = {
     fomc_cpi_policies?: Record<string, unknown>;
     lookalike?: Record<string, unknown>;
     n_detections?: number;
+    multiple_test_note?: string | null;
+    exit_note?: string | null;
   } | null;
   pattern?: string;
 };
@@ -39,6 +41,8 @@ export function ResultsView() {
       {!r && <p className="note">No backtest report yet. Run <code>python manage.py run_study</code>.</p>}
       {r && (
         <>
+          {r.multiple_test_note && <p className="note">{r.multiple_test_note}</p>}
+          {r.exit_note && <p className="note">{r.exit_note}</p>}
           <div className="meta">
             <span>
               Detections <strong>{r.n_detections ?? "—"}</strong>

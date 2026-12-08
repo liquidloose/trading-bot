@@ -142,7 +142,10 @@ def get_results(request, pattern: str | None = None):
 
 
 @api.get("/compare")
-def compare(request, patterns: str = Query("bull_pennant,golden_cross,macd_bullish_cross")):
+def compare(
+    request,
+    patterns: str = Query("bull_pennant,golden_cross,price_above_ma_50"),
+):
     keys = [p.strip() for p in patterns.split(",") if p.strip()][:3]
     items = []
     for key in keys:

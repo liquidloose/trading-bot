@@ -5,15 +5,17 @@ Chosen for Phase 1:
 - RSI bullish divergence
 - Bollinger squeeze breakout
 - MACD bullish cross
+- price above MA (Detzel et al. 2021) — one locked test per MA length
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Sequence
+from typing import Callable, Sequence
 
 import numpy as np
+from django.conf import settings
 
 from trading.models import PatternDefinition
 
@@ -24,6 +26,15 @@ class SignalHit:
     detected_at: datetime
     bar_index: int
     measurements: dict
+
+
+def price_above_ma_key(period: int) -> str:
+    return f"price_above_ma_{period}"
+
+
+def ma_lengths() -> list[int]:
+    lengths = getattr(settings, "PRICE_ABOVE_MA_LENGTHS", [20, 50, 100, 200])
+    return [int(n) for n in lengths if int(n) > 1]
 
 
 def ensure_indicator_definitions() -> list[PatternDefinition]:
@@ -57,6 +68,22 @@ def ensure_indicator_definitions() -> list[PatternDefinition]:
             {"fast": 12, "slow": 26, "signal": 9},
         ),
     ]
+    for period in ma_lengths():
+        key = price_above_ma_key(period)
+        defs.append(
+            (
+                key,
+                1,
+                f"Price above MA({period})",
+                (
+                    f"Detzel-style SMA rule (length={period}): long / in-market while close "
+                    f"is above the {period}-period SMA; entry when close crosses back above "
+                    f"the SMA. Each length is a separate labeled test (multiple comparisons). "
+                    "Ref: Detzel et al. 2021, SSRN 3115846."
+                ),
+                {"period": period, "family": "price_above_ma", "citation": "Detzel et al. 2021"},
+            )
+        )
     out = []
     for key, version, name, desc, params in defs:
         obj, _ = PatternDefinition.objects.get_or_create(
@@ -234,9 +261,70 @@ def detect_bollinger_squeeze_breakout(bars: Sequence[dict], params: dict | None 
     return hits
 
 
-DETECTORS = {
-    "golden_cross": detect_golden_cross,
-    "macd_bullish_cross": detect_macd_bullish_cross,
-    "rsi_bullish_divergence": detect_rsi_bullish_divergence,
-    "bollinger_squeeze_breakout": detect_bollinger_squeeze_breakout,
-}
+def detect_price_above_ma(bars: Sequence[dict], params: dict | None = None) -> list[SignalHit]:
+    """Entry when close crosses back above the N-period SMA (Detzel-style).
+
+    Economic rule: long / in-market while close > SMA(N). Discrete study events
+    fire on the cross-above. ``period`` is required (or taken from params).
+    """
+    p = {"period": 50, **(params or {})}
+    period = int(p["period"])
+    key = price_above_ma_key(period)
+    closes = np.array([float(b["close"]) for b in bars], dtype=float)
+    ma = _sma(closes, period)
+    hits: list[SignalHit] = []
+    for i in range(1, len(bars)):
+        if np.isnan(ma[i]) or np.isnan(ma[i - 1]):
+            continue
+        # Cross back above: was at/below MA, now strictly above
+        if closes[i - 1] <= ma[i - 1] and closes[i] > ma[i]:
+            hits.append(
+                SignalHit(
+                    key=key,
+                    detected_at=bars[i]["ts"],
+                    bar_index=i,
+                    measurements={
+                        "period": period,
+                        "ma": float(ma[i]),
+                        "close": float(closes[i]),
+                        "distance_pct": float((closes[i] - ma[i]) / ma[i] * 100.0) if ma[i] else 0.0,
+                        "family": "price_above_ma",
+                        "rule": "long_while_close_above_ma; entry_on_cross_above",
+                    },
+                )
+            )
+    return hits
+
+
+def _make_price_above_ma_detector(
+    period: int,
+) -> Callable[[Sequence[dict], dict | None], list[SignalHit]]:
+    def _detect(bars: Sequence[dict], params: dict | None = None) -> list[SignalHit]:
+        merged = {**(params or {}), "period": period}
+        return detect_price_above_ma(bars, merged)
+
+    return _detect
+
+
+def build_detectors() -> dict[str, Callable[[Sequence[dict], dict | None], list[SignalHit]]]:
+    detectors: dict[str, Callable[[Sequence[dict], dict | None], list[SignalHit]]] = {
+        "golden_cross": detect_golden_cross,
+        "macd_bullish_cross": detect_macd_bullish_cross,
+        "rsi_bullish_divergence": detect_rsi_bullish_divergence,
+        "bollinger_squeeze_breakout": detect_bollinger_squeeze_breakout,
+    }
+    for period in ma_lengths():
+        # Each length is an independent labeled test (multiple comparisons).
+        detectors[price_above_ma_key(period)] = _make_price_above_ma_detector(period)
+    return detectors
+
+
+# Resolved at import; settings must be configured (Django setup) before use in studies.
+DETECTORS = build_detectors()
+
+
+def refresh_detectors() -> dict[str, Callable[[Sequence[dict], dict | None], list[SignalHit]]]:
+    """Rebuild DETECTORS after settings changes (tests / management commands)."""
+    global DETECTORS
+    DETECTORS = build_detectors()
+    return DETECTORS
