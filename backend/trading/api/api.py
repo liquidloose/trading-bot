@@ -153,12 +153,39 @@ def get_results(request, pattern: str | None = None):
     }
 
 
+def _period_metric(period: dict | None, baseline_avg: float | None, min_n: int) -> dict:
+    period = period or {}
+    n = int(period.get("n") or 0)
+    avg = float(period.get("avg_net_pct") or 0.0)
+    thin = n < min_n
+    vs_baseline = None if baseline_avg is None else avg - float(baseline_avg)
+    return {
+        "avg_net_pct": avg,
+        "n": n,
+        "win_rate": float(period.get("win_rate") or 0.0),
+        "thin": thin,
+        "vs_baseline": vs_baseline,
+    }
+
+
 @api.get("/compare")
-def compare(
-    request,
-    patterns: str = Query("bull_pennant,golden_cross,price_above_ma_50"),
-):
-    keys = [p.strip() for p in patterns.split(",") if p.strip()][:3]
+def compare(request, patterns: str | None = Query(None)):
+    """Compare pattern study results.
+
+    ``patterns`` is a comma-separated list of keys. Omit or pass ``all`` to include
+    every active pattern definition (pennant + indicators + each MA length).
+    Thin flags are per period (tuning / held-out / baseline) using MIN_SLICE_SAMPLES.
+    """
+    min_n = settings.MIN_SLICE_SAMPLES
+    available = sorted(
+        set(PatternDefinition.objects.filter(is_active=True).values_list("key", flat=True))
+    )
+    # Prefer keys that actually have a backtest, still listed in definition order
+    if patterns is None or patterns.strip() == "" or patterns.strip().lower() == "all":
+        keys = available
+    else:
+        keys = [p.strip() for p in patterns.split(",") if p.strip()]
+
     items = []
     for key in keys:
         run = (
@@ -168,21 +195,39 @@ def compare(
             .first()
         )
         if not run:
-            items.append({"pattern": key, "report": None})
-        else:
-            items.append(
-                {
-                    "pattern": key,
-                    "version": run.definition.version,
-                    "report": {
-                        "tuning": run.report.get("tuning"),
-                        "held_out": run.report.get("held_out"),
-                        "random_baseline_tuning": run.report.get("random_baseline_tuning"),
-                        "n_detections": run.report.get("n_detections"),
-                    },
-                }
-            )
-    return {"items": items}
+            items.append({"pattern": key, "version": None, "report": None, "metrics": None})
+            continue
+        baseline = run.report.get("random_baseline_tuning") or {}
+        baseline_avg = baseline.get("avg_net_pct")
+        baseline_metric = {
+            "avg_net_pct": float(baseline_avg or 0.0),
+            "n": int(baseline.get("n") or 0),
+            "win_rate": float(baseline.get("win_rate") or 0.0),
+            "thin": int(baseline.get("n") or 0) < min_n,
+            "vs_baseline": 0.0,
+        }
+        items.append(
+            {
+                "pattern": key,
+                "version": run.definition.version,
+                "report": {
+                    "tuning": run.report.get("tuning"),
+                    "held_out": run.report.get("held_out"),
+                    "random_baseline_tuning": baseline,
+                    "n_detections": run.report.get("n_detections"),
+                },
+                "metrics": {
+                    "tuning": _period_metric(run.report.get("tuning"), baseline_avg, min_n),
+                    "held_out": _period_metric(run.report.get("held_out"), baseline_avg, min_n),
+                    "baseline": baseline_metric,
+                },
+            }
+        )
+    return {
+        "items": items,
+        "available": available,
+        "min_slice_samples": min_n,
+    }
 
 
 @api.get("/heatmap")
